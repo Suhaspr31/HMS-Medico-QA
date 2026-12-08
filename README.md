@@ -2,8 +2,8 @@
 
 ![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?style=flat-square&logo=javascript&logoColor=black)
 
-![Maintenance](https://img.shields.io/badge/Maintained%3F-yes-green.svg?style=flat-square) 
-![GitHub stars](https://img.shields.io/github/stars/vikasthakurr/HMS-Medico?style=flat-square) 
+![Maintenance](https://img.shields.io/badge/Maintained%3F-yes-green.svg?style=flat-square)
+![GitHub stars](https://img.shields.io/github/stars/vikasthakurr/HMS-Medico?style=flat-square)
 ![GitHub forks](https://img.shields.io/github/forks/vikasthakurr/HMS-Medico?style=flat-square)
 
 ## Overview
@@ -21,6 +21,7 @@ Hospital Management System (HMS) web application with doctor scheduling, patient
 ## Getting Started
 
 ### Prerequisites
+
 - [Node.js](https://nodejs.org/) (v16+ or v18+ recommended)
 - Modern Web Browser (Chrome, Firefox, Safari)
 - Git installed on your system
@@ -62,14 +63,14 @@ validators. Shared middleware and helpers live in `src/common/`.
 
 Copy `.env.example` to `.env` in the repository root.
 
-| Variable      | Description                                                              |
-| ------------- | ------------------------------------------------------------------------ |
-| `PORT`        | Port the app runs on (default `3000`)                                    |
-| `NODE_ENV`    | `development` or `production`                                            |
+| Variable      | Description                                                                              |
+| ------------- | ---------------------------------------------------------------------------------------- |
+| `PORT`        | Port the app runs on (default `3000`)                                                    |
+| `NODE_ENV`    | `development` or `production`                                                            |
 | `MONGODB_URI` | MongoDB connection string (local, or Atlas). Include a database name, e.g. `.../hms?...` |
-| `JWT_SECRET`  | Secret for signing/verifying JWTs                                        |
-| `LAB_MODE`    | `true` skips login and gives everyone administrator access (see below)   |
-| `SEED_DEMO`   | `true` loads the demo data on startup if the database is empty           |
+| `JWT_SECRET`  | Secret for signing/verifying JWTs                                                        |
+| `LAB_MODE`    | `true` skips login and gives everyone administrator access (see below)                   |
+| `SEED_DEMO`   | `true` loads the demo data on startup if the database is empty                           |
 
 > Never commit real secrets. `.env` files are gitignored.
 
@@ -287,13 +288,13 @@ All requests go to the app at `http://localhost:3000`. Protected routes require 
 
 ### Notifications (`/api/notifications`)
 
-| Method | Endpoint     | Auth                                        | Description                              |
-| ------ | ------------ | ------------------------------------------- | ---------------------------------------- |
-| POST   | `/`          | admin, doctor, receptionist, lab_technician | Send a notification (email/SMS)          |
+| Method | Endpoint     | Auth                                                 | Description                                                        |
+| ------ | ------------ | ---------------------------------------------------- | ------------------------------------------------------------------ |
+| POST   | `/`          | admin, doctor, receptionist, lab_technician          | Send a notification (email/SMS)                                    |
 | GET    | `/`          | Any logged-in (staff see all, others only their own) | List / filter by recipient, type, status. `limit` is capped at 100 |
-| GET    | `/:id`       | Any logged-in (own only, unless staff)      | Get one                                  |
-| PUT    | `/:id/read`  | Any logged-in (own only, unless staff)      | Mark as read                             |
-| PUT    | `/:id/retry` | admin, receptionist                         | Retry a failed notification              |
+| GET    | `/:id`       | Any logged-in (own only, unless staff)               | Get one                                                            |
+| PUT    | `/:id/read`  | Any logged-in (own only, unless staff)               | Mark as read                                                       |
+| PUT    | `/:id/retry` | admin, receptionist                                  | Retry a failed notification                                        |
 
 > Staff means admin, doctor, receptionist and lab technician. The recipient must be an email address for `email` and a phone number for `sms`.
 >
@@ -342,7 +343,8 @@ HMS-Medico/
 
 ## Author
 
-**Vikas Thakur**  
-- **LinkedIn:** [@vikasthakurr](https://www.linkedin.com/in/vikasthakurr)  
-- **Twitter / X:** [@vikasthaakurr](https://twitter.com/vikasthaakurr)  
+**Vikas Thakur**
+
+- **LinkedIn:** [@vikasthakurr](https://www.linkedin.com/in/vikasthakurr)
+- **Twitter / X:** [@vikasthaakurr](https://twitter.com/vikasthaakurr)
 - **GitHub:** [@vikasthakurr](https://github.com/vikasthakurr)
