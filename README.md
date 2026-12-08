@@ -348,3 +348,29 @@ HMS-Medico/
 - **LinkedIn:** [@vikasthakurr](https://www.linkedin.com/in/vikasthakurr)
 - **Twitter / X:** [@vikasthaakurr](https://twitter.com/vikasthaakurr)
 - **GitHub:** [@vikasthakurr](https://github.com/vikasthakurr)
+
+## QA and Testing
+
+This repository is a QA-focused copy of the original HMS-Medico project.
+
+### QA Contributions
+
+- Project structure and architecture analysis
+- Functional module analysis across the application
+- Test case design and QA test documentation
+- Existing automated test suite analysis
+- Automated test failure investigation and resolution
+- Windows compatibility fixes for automated tests
+- Initial application health and database readiness verification
+
+### Testing Status
+
+- Automated test suite: 33/33 tests passed on Windows
+- Application health check: Passed
+- Database readiness check: Passed
+- Manual functional testing: In progress
+- API and role-based authorization testing: Pending
+
+### Original Project
+
+https://github.com/vikasthakurr/HMS-Medico
