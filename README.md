@@ -8,7 +8,7 @@
 
 ## Overview
 
-HMS-Medico QA is a portfolio project for the **Codex PS5 + GTA Bug Bounty Challenge**. I investigated an unfamiliar hospital management application to understand how its workflows fit together and find functional defects I could reproduce and explain. The original application was developed by [Vikas Thakur](#original-application-author). My work focused on QA, test automation, and evidence-based reporting.
+HMS-Medico QA is a Hospital Management System (HMS) web application with doctor scheduling, patient medical records, and appointment tracking. I investigated an unfamiliar hospital management application to understand how its workflows fit together and find functional defects I could reproduce and explain. The original application was developed by [Vikas Thakur](#original-application-author). My work focused on QA, test automation, and evidence-based reporting.
 
 HMS-Medico brings patient records, scheduling, clinical documentation, laboratory work, pharmacy, billing, and notifications into a browser workspace. I traced the source, ran controllers and Mongoose models with synthetic records and mocked persistence, and used real Chromium with intercepted API responses to verify what users see and what the browser sends.
 
