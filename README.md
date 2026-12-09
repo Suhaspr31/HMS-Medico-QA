@@ -1,4 +1,4 @@
-# HMS-Medico
+# HMS-Medico QA and Bug Investigation
 
 ![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?style=flat-square&logo=javascript&logoColor=black)
 
@@ -8,21 +8,190 @@
 
 ## Overview
 
-Hospital Management System (HMS) web application with doctor scheduling, patient medical records, and appointment tracking.
+HMS-Medico QA is a portfolio project for the **Codex PS5 + GTA Bug Bounty Challenge**. I investigated an unfamiliar hospital management application to understand how its workflows fit together and find functional defects I could reproduce and explain. The original application was developed by [Vikas Thakur](#original-application-author). My work focused on QA, test automation, and evidence-based reporting.
 
-**Tags:** `#hospital-management` `#javascript` `#healthcare` `#web-application` `#management-system`
+HMS-Medico brings patient records, scheduling, clinical documentation, laboratory work, pharmacy, billing, and notifications into a browser workspace. I traced the source, ran controllers and Mongoose models with synthetic records and mocked persistence, and used real Chromium with intercepted API responses to verify what users see and what the browser sends.
 
-## Key Highlights & Concepts
+**Start here:** [Challenge report](report.md) · [Complete bug investigation](QA-Documentation/Complete-Bug-Investigation.md) · [Final regression](QA-Documentation/Phase-7-Final-Regression.md) · [Independent audit](QA-Documentation/Phase-9-Independent-Audit.md)
 
-- **Clean Architecture:** Semantic structuring, modular components, and maintainable codebase.
-- **Responsive Design:** Fluid UX optimized across mobile, tablet, and desktop viewports.
-- **Modern Standards:** Built following the latest web development standards and best practices.
+## Contents
+
+- [Investigation journey](#investigation-journey)
+- [Architecture and request flow](#architecture-and-request-flow)
+- [QA techniques practiced](#qa-techniques-practiced)
+- [Playwright and test results](#playwright-and-test-results)
+- [Selected findings](#selected-findings)
+- [Other findings and open questions](#other-findings-and-open-questions)
+- [Using Codex for QA](#using-codex-for-qa)
+- [GitHub Actions and contribution workflow](#github-actions-and-contribution-workflow)
+- [Safety and how to run tests](#safety-and-how-to-run-tests)
+- [Repository structure](#repository-structure)
+- [Application setup](#getting-started) · [API reference](#api-reference) · [Original author](#original-application-author)
+
+## Investigation journey
+
+| Phase | Work completed and skills practiced |
+|---|---|
+| 1 · Reconnaissance | Mapped the architecture, nine modules, frontend routes, and existing tests. Turned source observations into testable hypotheses. [Project understanding](QA-Documentation/01-Project-Understanding.md) · [Module analysis](QA-Documentation/03-Module-Analysis.md) |
+| 2 · Functional verification | Exercised actual controller and frontend logic with fixtures and stubs. Compared invoice arithmetic, pagination, billing rendering, and filters with independently defined expectations. |
+| 3 · Browser verification | Used Chromium and intercepted responses to observe Billing cells and pagination controls and to capture Care Team query parameters. Kept browser observations separate from controller query behavior. |
+| 4 · Candidate verification | Explored appointment overlap, EMR prescription updates, lab transitions, pharmacy write order, Joi coercion, and notification status. Used negative controls and retained unclear policies as open questions. |
+| 5 · Edge cases | Explored appointment restoration, exact final payments, and repeated drug lines. Used controlled fixtures to isolate state transitions, floating-point behavior, and aggregate stock checks. |
+| 6A–6C · Identity and sessions | Reviewed authentication and role gates, public registration and staff provisioning, and the JWT refresh, logout, and account lifecycle. Distinguished documented role permissions from unresolved ownership and revocation policy. |
+| 6D–6H · Business workflows | Traced appointments, billing, lab orders and results, pharmacy inventory, and EMR. Practiced state-transition analysis, fault injection, and in-memory Mongoose validation and hydration. |
+| 6I–6L · Records and final security review | Examined patient edits, notifications, linked workflows and cross-module consistency. Reviewed authentication boundaries, validation, response shaping, and training configuration without treating source observations as new vulnerabilities. |
+| 7 · Final regression | Ran the full intercepted browser suite, two server-free Node cases, and targeted checks. Captured browser screenshots and classified the evidence for each finding. [Regression report](QA-Documentation/Phase-7-Final-Regression.md) |
+| 8 · Submission | Compared candidate impact and evidence, selected five distinct findings, and programmatically verified the final report's 233-word count. [Submission audit](QA-Documentation/Phase-8-Submission-Audit.md) |
+| 9 · Independent audit | Re-exercised the five report claims in isolation and checked the report against the recorded browser evidence. [Independent audit](QA-Documentation/Phase-9-Independent-Audit.md) |
+
+Phases 2–5 are documented in the [comprehensive investigation](QA-Documentation/Complete-Bug-Investigation.md). The [initial risk assessment](QA-Documentation/06-Initial-Risk-Assessment.md), [role matrix](QA-Documentation/04-Role-Permission-Matrix.md), and final audits provide context for candidates that remained unresolved.
+
+## Architecture and request flow
+
+HMS-Medico is a modular monolith. A single Node.js and Express application serves plain HTML, CSS, and JavaScript from `public/` and mounts the API routers. Each feature groups its routes, controllers, and models under `src/modules/`. Selected routes validate input with Joi. Mongoose describes and validates documents and translates model operations into MongoDB queries and writes.
+
+```text
+Browser form or navigation → same-origin /api request → Express router
+ → middleware for authentication, roles, or Joi validation where configured
+ → controller → Mongoose model → MongoDB
+ → JSON response or shared error handler → browser UI
+```
+
+- [src/server.js](src/server.js) connects to MongoDB before listening in the normal startup path. [src/app.js](src/app.js) serves assets, parses JSON, and mounts API routes and shared error handling.
+- [public/app.js](public/app.js) handles hash navigation, sessions, API calls, and forms. [public/workspace.js](public/workspace.js) adds patient charts, selectors, and work queues.
+- JWT verification identifies a signed-in caller. Role middleware restricts selected operations. Record-level access is a separate policy question. [Auth middleware](src/common/middleware/authMiddleware.js) · [Auth review](QA-Documentation/04-Authentication-and-Authorization-Review.md)
+- In controller tests, model stubs replace reads or writes. A hydrated Mongoose document still exercises casting and change tracking in memory, while stubbed saves keep it disconnected from MongoDB.
+
+## QA techniques practiced
+
+| Technique | How I used it |
+|---|---|
+| Source tracing and REST analysis | Followed form input through serialization, HTTP method and payload, router, middleware, controller, model operation, and response. This located the layer where behavior diverged. |
+| Positive and negative controls | Compared valid requests with rejected requests. For appointment restoration, the overlapping booking check provided a control for the status update path. |
+| Boundaries and edge cases | Used exact remaining payments, page boundaries, overlap intervals, duplicate drug lines, and the last value in an editable list to test transitions normal examples can miss. |
+| Synthetic fixtures | Built small records with known starting values, such as an invoice whose total differs from its balance. This kept observations repeatable and free of real patient data. |
+| Mocked operations and injected failures | Replaced model lookups and saves, and made a mocked dispense-history operation fail after stock operations. This showed call order and partial-write risk without database access. |
+| Mongoose hydration and validation | Hydrated synthetic documents to observe actual numeric casting and inspect pending stock assignments. Used document validation to examine negative stock without executing an update. |
+| Joi coercion | Compared Joi's normalized value with the original request body and the value consumed by the controller. This exposed differences between validation and what the application used. |
+| Playwright interactions | Used roles, labels, and other locators to navigate, edit records, and inspect visible results. Intercepted requests and returned synthetic JSON to isolate frontend behavior. |
+| Regression and expected failure | Rechecked known discrepancies against the same conditions. HMS-12 retains its failing expectation to detect both the known behavior and an unexpected pass after a fix. |
+| Evidence and technical writing | Recorded fixture, expected and actual results, source references, and evidence layer. Used screenshots, captured payloads, and controller output where applicable. Kept business-policy hypotheses separate from reproduced defects. |
+
+This work developed practical skills in QA methodology, JavaScript and Node.js code reading, Express and REST analysis, MongoDB/Mongoose and Joi behavior, Playwright automation, regression design, Git and GitHub, CI fundamentals, and writing reproducible bug reports.
+
+## Playwright and test results
+
+[playwright.config.js](playwright.config.js) runs headless Chromium, blocks service workers, and configures failure screenshots and retained failure traces. The project pins Playwright **1.58.2**. Phase 7 used Windows, Node.js **22.20.0**, and Chromium Headless Shell **145.0.7632.6** (revision 1208).
+
+The [fixture](browser-tests/fixtures.js) registers HTTP and WebSocket interception on each fresh test context before navigation. It fulfills local assets on a virtual origin and supplies synthetic JSON for declared API calls. It aborts undeclared requests and checks that no unexpected traffic occurred. A web server is unnecessary for this suite.
+
+- [workspace.spec.js](browser-tests/workspace.spec.js) includes “expired session with rejected refresh clears storage and returns to sign-in” and “patient chart keeps working tabs available when the laboratory service fails.”
+- [workflows.spec.js](browser-tests/workflows.spec.js) includes “patient edit refreshes one row after a successful intercepted save,” appointment and dispensing workflows, payment error handling, and “HMS-12: a discarded patient detail request should not toast over Care Team.” HMS-12 attaches a screenshot before its expected failing assertion.
+- The [Phase 7 report](QA-Documentation/Phase-7-Final-Regression.md) records the supplemental browser probes and local evidence paths. Ignored local artifacts may be absent from a fresh checkout.
+
+| Run | Recorded result |
+|---|---|
+| Phase 7 browser regression | **14 ordinary passes**, **one expected failure** (HMS-12), zero unexpected failures, zero skips. |
+| Phase 7 local Node regression | Two server-free cases passed. The other 31 were not rerun because the complete suite starts local Express listeners and Phase 7 prohibited them. |
+| Earlier Windows Node run | **33/33 passed**, as recorded in the [comprehensive investigation](QA-Documentation/Complete-Bug-Investigation.md). |
+
+## Selected findings
+
+The [233-word challenge report](report.md) presents these five findings. The evidence level identifies the boundary at which each discrepancy was reproduced.
+
+| Finding | Module | Expected and observed behavior | Evidence level and functional impact |
+|---|---|---|---|
+| HMS-10 | Pharmacy | Stock 10 plus quantity `"2"` should yield 12. The controller used the original string, and the hydrated document held 102 at save. | Hydrated Mongoose document with mocked save. The proposed stock value overstates available inventory. |
+| HMS-01 | Billing | Three units at ₹100 should yield ₹300 before adjustments. The create input and response used ₹100. | Actual controller with mocked invoice creation. Multi-unit charges can be understated. |
+| HMS-07 | EMR | Adding B to a visit containing A should retain both. The save received only B. | Actual controller with mocked save. The proposed update drops prior prescription information. |
+| HMS-13 | Appointments | Restoring a cancelled visit should apply the same overlap rule as booking. An overlapping booking returned 409, while restoration returned 200 and saved without a conflict lookup. | Isolated controller and mocked save. Both fixtures became scheduled, illustrating a scheduling conflict. |
+| HMS-40 | Patients | Clearing the final allergy should submit an empty list. The patient edit request omitted the field. | Chromium with intercepted API traffic, corroborated by serializer execution. The edit does not request removal. |
+
+## Other findings and open questions
+
+- **Browser behavior:** HMS-02 displayed the balance in both Billing columns. HMS-03 labeled pages 0–2 while requesting 1–3. HMS-12 displayed a stale toast after navigation. HMS-19, HMS-23, and HMS-28 showed actions the backend restricts by state or role.
+- **Controller, validator, and model behavior:** HMS-03 also omitted patient IDs in an isolated controller test. HMS-04 overwrote a Care Team filter, although the browser sent both parameters. HMS-09 reached a mock stock write before history creation failed. HMS-14 rejected an exact remaining payment because of rounding drift. HMS-15 produced separate pending stock assignments for two hydrated documents and mocked history creation. HMS-34 accepted negative stock in model validation, with no database update executed.
+- **Clinical and notification workflows:** HMS-08 recorded a result without completing the order. HMS-44 accepted a malformed SMS recipient in Joi, and HMS-45 passed the untrimmed recipient ID to mocked creation. HMS-29 accepted a result before recorded sample collection, while possible external collection workflows and the required sequence remain unresolved.
+- **Policy questions:** Patient-record ownership, staff provisioning, session invalidation, recovery handling, linked record integrity, and simulated notifications require policy or deployment context before drawing broader security conclusions.
+
+See the [comprehensive investigation](QA-Documentation/Complete-Bug-Investigation.md), [regression evidence](QA-Documentation/Phase-7-Final-Regression.md), and [candidate selection audit](QA-Documentation/Phase-8-Submission-Audit.md).
+
+## Using Codex for QA
+
+I used Codex to divide a large, unfamiliar codebase into scoped investigations and to challenge conclusions against source and observed behavior. A typical sequence was:
+
+1. Define the module, question, and safety limits. Ask Codex to inspect relevant files before concluding.
+2. Trace the full execution path. State the expected behavior and define synthetic cases, including boundaries and negative controls.
+3. Reproduce in isolation with mocked dependencies. Ask for exact outputs and source references.
+4. Separate reproduced findings from policy questions and source-only observations.
+5. Independently rerun key checks and review every claim before it enters the submission.
+
+Representative prompt, paraphrased from the pharmacy consistency investigation:
+
+> Trace the dispense controller from the stock check through inventory saves and history creation. Use synthetic stock and mock persistence. Simulate a history failure, compare expected and observed operations, and cite the relevant code. Keep database persistence outside the claim.
+
+## GitHub Actions and contribution workflow
+
+The [CI workflow](.github/workflows/ci.yml) runs on pushes and pull requests to `main`. Both jobs use Node.js 22 and cache the npm download cache using the lockfile. They install dependencies with `npm ci --ignore-scripts`.
+
+| Job | Execution |
+|---|---|
+| Node regression | Uses `ubuntu-latest`, checks the server file's syntax, then runs `npm test`. CI disables lazy database connections and demo seeding and supplies no database URI. |
+| Browser regression | Uses `ubuntu-22.04`, installs the pinned Playwright Chromium Headless Shell with platform dependencies, then runs `npm run test:browser` with list, HTML, and JSON reporters. |
+| Evidence artifacts | The browser job uploads generated reports and available failure evidence even after a test failure, provided the job was not cancelled. |
+
+The [contribution guide](CONTRIBUTING.md) describes branches from `main`, focused commits, and pull requests that document testing and API changes.
+
+## Safety and how to run tests
+
+The investigation used synthetic fixtures and did not intentionally use real patient information. Phase 7 did not start the application server or forward requests to `localhost:3000`. The browser fixture blocked unexpected traffic. Mocked saves do not establish committed MongoDB state, and no live Atlas persistence or notification delivery was verified. The candidate list does not establish comprehensive coverage or production security.
+
+For a fresh QA checkout, use Node.js 22 to match CI. The package declares Node.js 18 or later. To prepare development dependencies and the locked Chromium browser, the first two commands below may download files from package and browser distribution services. The browser tests themselves require neither a database nor a running app.
+
+```bash
+npm ci --ignore-scripts
+node node_modules/@playwright/test/cli.js install --only-shell chromium
+npm run test:browser
+```
+
+For a **server-free Node check** in a test environment, run:
+
+```bash
+node --test --test-name-pattern="unexpected errors|demo reset" test/operations.test.js
+```
+
+Use `NODE_ENV=test` for the redaction check. The reset case stubs every model's bulk writes. The full `npm test` command also opens ephemeral loopback Express listeners. Run it only where those listeners are permitted and the process has `NODE_ENV=test`, `LAB_MODE=false`, `LAZY_DB=false`, and `SEED_DEMO=false`, with `VERCEL` and `MONGODB_URI` unset or empty. Follow the [CI configuration](.github/workflows/ci.yml) for the isolated environment. Normal application startup and seed scripts are separate workflows and can connect to or write to the configured database.
+
+## Repository structure
+
+```text
+HMS-Medico/
+├── .github/workflows/ci.yml        Node and browser CI jobs
+├── public/                        Buildless frontend assets and workspace
+├── src/
+│   ├── app.js                     Express setup and API mounts
+│   ├── server.js                  Normal startup and database connection
+│   ├── common/                    Middleware, errors, and shared helpers
+│   ├── config/db.js               MongoDB connection and readiness
+│   ├── modules/                   Nine business modules
+│   └── seed/demoData.js           Built-in demo fixtures
+├── scripts/                       Local database and seed commands
+├── test/                          Node frontend and operations tests
+├── browser-tests/                 Playwright fixtures and two specs
+├── QA-Documentation/             Test plans, investigations, and audits
+├── .env.example                   Sample application settings
+├── package.json                   Scripts and dependencies
+├── package-lock.json               Resolved dependency versions
+├── playwright.config.js           Chromium and evidence settings
+├── vercel.json                     Express deployment configuration
+└── report.md                      Challenge submission
+```
 
 ## Getting Started
 
 ### Prerequisites
 
-- [Node.js](https://nodejs.org/) (v16+ or v18+ recommended)
+- [Node.js](https://nodejs.org/) (18 or later, with Node.js 22 used in CI)
 - Modern Web Browser (Chrome, Firefox, Safari)
 - Git installed on your system
 
@@ -38,8 +207,7 @@ cp .env.example .env   # then edit the values
 ### Local database (macOS)
 
 The default `MONGODB_URI` uses a local MongoDB instance at `127.0.0.1:27017`
-with a single `hms` database. This workspace has a checksum-verified MongoDB
-8.0.38 installation under the ignored `.local/mongodb` directory. Start the
+with a single `hms` database. A local binary, when provisioned, can live under the ignored `.local/mongodb` directory. Start the
 database automatically whenever you run `npm start` or `npm run dev` (you can
 also run `npm run db:start` yourself).
 
@@ -51,13 +219,6 @@ The MongoDB binary and data are intentionally excluded from Git. For a fresh
 checkout, install MongoDB using the [official macOS instructions](https://www.mongodb.com/docs/v8.0/tutorial/install-mongodb-on-os-x/)
 and either start that installation normally or supply its executable with
 `MONGOD_BINARY=/absolute/path/to/mongod npm run db:start`.
-
-## Architecture
-
-HMS Medico is a **modular monolith**: one Node.js (Express) application, one
-`package.json`, one process and one MongoDB database. Each feature lives in its
-own module under `src/modules/` with its own routes, controllers, models and
-validators. Shared middleware and helpers live in `src/common/`.
 
 ## Environment Variables
 
@@ -76,6 +237,8 @@ Copy `.env.example` to `.env` in the repository root.
 
 ## Running the Project
 
+Use a disposable local database for application and demo-data workflows. The normal server connects to the configured URI. For QA commands that do not require a database, see [how to run tests](#safety-and-how-to-run-tests).
+
 ```bash
 npm install                # first time only
 cp .env.example .env       # first time only, then edit the values
@@ -89,7 +252,6 @@ serves both the API and the frontend, so open `http://localhost:3000`.
 
 ```bash
 npm run dev     # same, with auto-restart on file changes
-npm test        # tests
 ```
 
 `GET /health` reports that the app is up.
@@ -152,7 +314,7 @@ npm run seed -- --remove   # delete only the demo records
 npm run seed -- --reset --confirm=DATABASE_NAME  # restore the fixed demo records
 ```
 
-Every demo record has a fixed ID, so seeding never creates duplicates and never
+Every demo record has a fixed ID, so default seeding avoids duplicates and never
 overwrites records you have edited. Set `SEED_DEMO=true` to load the data
 automatically on startup when the database is empty. This is useful on Vercel,
 where you can't run a script against the deployed database. Demo user accounts
@@ -183,7 +345,7 @@ Vercel's Express support runs `src/app.js` as a single serverless function and
 serves everything in `public/` as static files (`vercel.json` only sets
 `"framework": "express"`). The app connects to the database on the first request.
 
-1. Create a MongoDB Atlas cluster and allow network access from anywhere (`0.0.0.0/0`).
+1. Provision a deployment database and configure its network access for the hosting environment.
 2. Import the repository in Vercel. Leave **Root Directory** empty (the repo root), and leave **Output Directory**, **Build Command** and **Install Command** at their defaults.
 3. Set the environment variables `MONGODB_URI` (with a database name, e.g. `.../hms?...`), `JWT_SECRET` and `LAB_MODE`. Add `SEED_DEMO=true` to start with demo data.
 4. Deploy.
@@ -235,7 +397,7 @@ All requests go to the app at `http://localhost:3000`. Protected routes require 
 | GET    | `/:id`            | Any logged-in               | Get one                          |
 | PUT    | `/:id/reschedule` | Any logged-in               | Reschedule                       |
 | PUT    | `/:id/cancel`     | Any logged-in               | Cancel                           |
-| PUT    | `/:id/status`     | admin, doctor, receptionist | Mark completed/no_show           |
+| PUT    | `/:id/status`     | admin, doctor, receptionist | Set scheduled/completed/no_show           |
 
 ### EMR (`/api/emr`)
 
@@ -302,46 +464,25 @@ All requests go to the app at `http://localhost:3000`. Protected routes require 
 
 ### Example: register and log in
 
+Run these synthetic examples only against a disposable local instance with ordinary authentication enabled. Registration creates a record.
+
 ```bash
 # register
 curl -X POST http://localhost:3000/api/auth/register \
   -H "Content-Type: application/json" \
-  -d '{"firstName":"Jane","lastName":"Doe","email":"jane@example.com","password":"secret123","role":"admin"}'
+  -d '{"firstName":"Jane","lastName":"Doe","email":"jane@example.com","password":"synthetic-password","role":"patient"}'
 
 # login (returns accessToken)
 curl -X POST http://localhost:3000/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"email":"jane@example.com","password":"secret123"}'
+  -d '{"email":"jane@example.com","password":"synthetic-password"}'
 
 # use the token on a protected route
 curl http://localhost:3000/api/auth/profile \
   -H "Authorization: Bearer <accessToken>"
 ```
 
-## Repository Structure
-
-```text
-HMS-Medico/
- public/                  Browser frontend (served by Express)
- scripts/                 Local database helper
- src/
-   seed/demoData.js       Hardcoded demo data
-   app.js                 Express app: middleware and module routes
-   server.js              Connects to MongoDB and starts the server
-   config/db.js           MongoDB connection
-   common/                Shared middleware, errors, helpers
-   modules/
-     auth/  patients/  doctors/  appointments/  emr/
-     lab/   pharmacy/  billing/  notifications/
-       (each: routes/ controllers/ models/ validators/)
- test/                    Frontend and app tests
- .env.example             Environment variables
- vercel.json              Vercel configuration (framework: express)
-```
-
----
-
-## Author
+## Original application author
 
 **Vikas Thakur**
 
@@ -349,28 +490,4 @@ HMS-Medico/
 - **Twitter / X:** [@vikasthaakurr](https://twitter.com/vikasthaakurr)
 - **GitHub:** [@vikasthakurr](https://github.com/vikasthakurr)
 
-## QA and Testing
-
-This repository is a QA-focused copy of the original HMS-Medico project.
-
-### QA Contributions
-
-- Project structure and architecture analysis
-- Functional module analysis across the application
-- Test case design and QA test documentation
-- Existing automated test suite analysis
-- Automated test failure investigation and resolution
-- Windows compatibility fixes for automated tests
-- Initial application health and database readiness verification
-
-### Testing Status
-
-- Automated test suite: 33/33 tests passed on Windows
-- Application health check: Passed
-- Database readiness check: Passed
-- Manual functional testing: In progress
-- API and role-based authorization testing: Pending
-
-### Original Project
-
-https://github.com/vikasthakurr/HMS-Medico
+[Original HMS-Medico repository](https://github.com/vikasthakurr/HMS-Medico)
