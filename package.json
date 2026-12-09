@@ -13,6 +13,7 @@
     "predev": "node scripts/start-local-db.mjs --soft",
     "dev": "nodemon src/server.js",
     "test": "node --test test/*.test.js",
+    "test:browser": "playwright test",
     "db:start": "node scripts/start-local-db.mjs",
     "seed": "node scripts/seed.mjs"
   },
@@ -29,6 +30,7 @@
     "morgan": "^1.10.0"
   },
   "devDependencies": {
+    "@playwright/test": "1.58.2",
     "nodemon": "^3.0.2"
   }
 }
